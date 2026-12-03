@@ -1,0 +1,53 @@
+{
+  "_note": "Nominal + tolerance values read off the drawing photo. CONFIRM these against the actual drawing before trusting pass/fail results — some digits were hard to read from the photo (marked with a comment). Units: mm.",
+
+  "bore_A": {
+    "nominal": 64.0,
+    "tol_plus": 0.03,
+    "tol_minus": 0.0,
+    "note": "Ø64 H7 +0.03/0"
+  },
+  "bore_B": {
+    "nominal": 71.90,
+    "tol_plus": 0.03,
+    "tol_minus": 0.0,
+    "note": "Ø71.90 H7 +0.03/0"
+  },
+  "boss": {
+    "position_from_center_1": {
+      "nominal": 2.25,
+      "tol_plus": 0.1,
+      "tol_minus": 0.1,
+      "note": "confirm tolerance band, drawing only shows nominal 2.25"
+    },
+    "position_from_center_2": {
+      "nominal": 6.25,
+      "tol_plus": 0.1,
+      "tol_minus": 0.1,
+      "note": "confirm tolerance band, drawing only shows nominal 6.25"
+    }
+  },
+  "length": {
+    "nominal": 120.0,
+    "tol_plus": 0.5,
+    "tol_minus": 0.5,
+    "note": "checked mechanically with go/no-go fixture normally; placeholder tolerance if verified via scale/vision instead"
+  },
+
+  "calibration": {
+    "min_reference_separation_px": 150,
+    "note": "warns if the two clicked calibration points are too close together (increases relative error)"
+  },
+
+  "circle_detection": {
+    "canny_low": 50,
+    "canny_high": 150,
+    "min_circularity": 0.75,
+    "blur_kernel": 5
+  },
+
+  "boss_detection": {
+    "min_area_px": 500,
+    "max_area_px": 200000
+  }
+}

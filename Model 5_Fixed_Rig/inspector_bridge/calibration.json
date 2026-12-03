@@ -1,0 +1,9 @@
+{
+  "px_per_mm": 10.0,
+  "method": "auto_ruler",
+  "detail": {
+    "tick_count": 124,
+    "tick_mm": 1.0
+  },
+  "calibrated_at": "2026-07-02T12:18:12+00:00"
+}

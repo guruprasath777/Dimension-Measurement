@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Object Size Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14171a;
+    --panel: #1c2024;
+    --panel-line: #2a2f34;
+    --ink: #e7ebee;
+    --ink-dim: #8b949c;
+    --amber: #ffb454;
+    --cyan: #5fd4d0;
+    --danger: #ff6b6b;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--panel-line);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  header .tick {
+    width: 8px; height: 8px;
+    background: var(--cyan);
+    display: inline-block;
+    transform: rotate(45deg);
+  }
+  header h1 {
+    font-size: 17px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: 0.3px;
+  }
+  header .sub {
+    color: var(--ink-dim);
+    font-size: 13px;
+    font-family: var(--mono);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 1px;
+    background: var(--panel-line);
+  }
+  @media (max-width: 880px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--panel);
+    padding: 24px 28px;
+  }
+  .panel h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--ink-dim);
+    margin: 0 0 16px 0;
+    font-weight: 600;
+  }
+  .video-frame {
+    position: relative;
+    border: 1px solid var(--panel-line);
+    background: #000;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+  }
+  video, #resultImg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .video-frame::before {
+    content: "";
+    position: absolute; inset: 12px;
+    border: 1px solid rgba(95, 212, 208, 0.25);
+    pointer-events: none;
+  }
+  .step {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--panel-line);
+  }
+  .step:first-of-type { margin-top: 20px; }
+  .step-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input[type="number"], input[type="text"] {
+    background: #101315;
+    border: 1px solid var(--panel-line);
+    color: var(--ink);
+    padding: 9px 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    border-radius: 3px;
+    width: 90px;
+  }
+  input[type="text"] { width: 60px; }
+  input:focus { outline: none; border-color: var(--cyan); }
+  button {
+    background: transparent;
+    border: 1px solid var(--ink-dim);
+    color: var(--ink);
+    padding: 9px 16px;
+    font-family: var(--sans);
+    font-weight: 500;
+    font-size: 13px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  button:hover { border-color: var(--cyan); color: var(--cyan); }
+  button.primary {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  button.primary:hover { background: rgba(255,180,84,0.08); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .status {
+    font-family: var(--mono);
+    font-size: 12px;
+    margin-top: 10px;
+    min-height: 16px;
+  }
+  .status.ok { color: var(--cyan); }
+  .status.err { color: var(--danger); }
+  .shape-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    background: #101315;
+    border: 1px solid var(--panel-line);
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .ref-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: #101315;
+    border: 1px solid var(--panel-line);
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--amber);
+    margin-bottom: 16px;
+  }
+  .ref-chip .dot { width: 6px; height: 6px; background: var(--amber); border-radius: 50%; }
+  table.results {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  table.results th {
+    text-align: left;
+    color: var(--ink-dim);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--panel-line);
+  }
+  table.results td {
+    padding: 8px 8px;
+    border-bottom: 1px solid #22262a;
+  }
+  table.results tr:last-child td { border-bottom: none; }
+  .obj-tag {
+    display: inline-block;
+    width: 18px; height: 18px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 50%;
+    background: rgba(255,140,0,0.15);
+    color: var(--amber);
+    font-size: 11px;
+    margin-right: 6px;
+  }
+  .empty {
+    color: var(--ink-dim);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 30px 0;
+    text-align: center;
+    border: 1px dashed var(--panel-line);
+  }
+  .hidden { display: none !important; }
+  .thickness-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 9px 10px;
+    background: #101315;
+    border: 1px solid var(--panel-line);
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  .thickness-row .label { color: var(--ink-dim); min-width: 130px; }
+  .thickness-row .result { color: var(--cyan); }
+  .thickness-row .result.err { color: var(--danger); }
+  .mode-tabs {
+    display: flex;
+    gap: 1px;
+    background: var(--panel-line);
+    border: 1px solid var(--panel-line);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 14px;
+    width: fit-content;
+  }
+  .mode-tab {
+    background: #101315;
+    border: none;
+    color: var(--ink-dim);
+    padding: 8px 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    border-radius: 0;
+  }
+  .mode-tab.active {
+    background: var(--panel);
+    color: var(--amber);
+  }
+  .mode-tab:hover { border-color: transparent; color: var(--cyan); }
+  .square-sizes {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="tick"></span>
+  <h1>Object Size Checker</h1>
+  <span class="sub">top-camera / reference-object or checkerboard / circle + rectangle</span>
+</header>
+
+<div class="layout">
+
+  <div class="panel">
+    <h2>Camera</h2>
+    <div class="video-frame">
+      <video id="video" autoplay playsinline muted></video>
+    </div>
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <div class="step">
+      <div class="step-label">STEP 1 — CALIBRATE</div>
+
+      <div class="mode-tabs">
+        <button class="mode-tab active" id="tabObject">Reference Object</button>
+        <button class="mode-tab" id="tabCheckerboard">Checkerboard</button>
+        <button class="mode-tab" id="tabRuler">Ruler (OCR)</button>
+      </div>
+
+      <!-- ===== Reference-object calibration ===== -->
+      <div id="objectModePanel">
+        <p style="color:var(--ink-dim); font-size:13px; margin:0 0 12px 0;">
+          Place only the reference object in frame, then detect it.
+        </p>
+        <div class="row">
+          <button id="detectBtn" class="primary">Detect Reference</button>
+        </div>
+        <div id="detectStatus" class="status"></div>
+
+        <div id="shapeInputWrap" class="hidden" style="margin-top:14px;">
+          <div id="shapeBadge" class="shape-badge"></div>
+
+          <div id="circleInputs" class="row hidden" style="margin-bottom:10px;">
+            <input id="realDiameter" type="number" step="0.01" placeholder="diameter" />
+            <input id="unit1" type="text" placeholder="cm" value="cm" />
+          </div>
+
+          <div id="rectInputs" class="row hidden" style="margin-bottom:10px;">
+            <input id="realWidth" type="number" step="0.01" placeholder="width" />
+            <input id="realHeight" type="number" step="0.01" placeholder="height" />
+            <input id="unit2" type="text" placeholder="cm" value="cm" />
+          </div>
+
+          <button id="confirmBtn" class="primary">Confirm Reference</button>
+          <div id="confirmStatus" class="status"></div>
+        </div>
+      </div>
+
+      <!-- ===== Checkerboard calibration ===== -->
+      <div id="checkerboardModePanel" class="hidden">
+        <p style="color:var(--ink-dim); font-size:13px; margin:0 0 12px 0;">
+          Place the printed checkerboard flat in frame, enter its spec, then detect.
+          Once confirmed, remove the board entirely — no reference object is
+          needed in later steps.
+        </p>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="squaresX" type="number" step="1" placeholder="cols" value="6" style="width:70px;" />
+          <span style="color:var(--ink-dim); font-family:var(--mono); font-size:12px;">x</span>
+          <input id="squaresY" type="number" step="1" placeholder="rows" value="8" style="width:70px;" />
+          <span style="color:var(--ink-dim); font-family:var(--mono); font-size:12px;">squares</span>
+        </div>
+        <div class="row">
+          <input id="squareSize" type="number" step="0.01" placeholder="square size" value="25" />
+          <input id="cbUnit" type="text" placeholder="mm" value="mm" />
+          <button id="detectCbBtn" class="primary">Detect Checkerboard</button>
+        </div>
+        <div id="cbStatus" class="status"></div>
+        <div id="cbSquareSizes" class="square-sizes"></div>
+
+        <div id="cbConfirmWrap" class="hidden" style="margin-top:14px;">
+          <button id="confirmCbBtn" class="primary">Confirm Checkerboard Calibration</button>
+          <div id="cbConfirmStatus" class="status"></div>
+        </div>
+      </div>
+
+      <!-- ===== Ruler (OCR) calibration ===== -->
+      <div id="rulerModePanel" class="hidden">
+        <p style="color:var(--ink-dim); font-size:13px; margin:0 0 12px 0;">
+          Lay a printed/engraved ruler flat in frame so at least two of its
+          numbers are clearly visible, then detect. No manual measurement
+          needed -- the ratio comes straight from OCR-reading the ruler's
+          own numbers. Once confirmed, remove the ruler entirely.
+        </p>
+        <div class="row">
+          <input id="rulerUnit" type="text" placeholder="cm" value="cm" style="max-width:90px;" />
+          <button id="detectRulerBtn" class="primary">Detect Ruler</button>
+        </div>
+        <div id="rulerStatus" class="status"></div>
+        <div id="rulerNumbers" class="square-sizes"></div>
+
+        <div id="rulerConfirmWrap" class="hidden" style="margin-top:14px;">
+          <button id="confirmRulerBtn" class="primary">Confirm Ruler Calibration</button>
+          <div id="rulerConfirmStatus" class="status"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-label">STEP 2 — MEASURE</div>
+      <p id="measureHint" style="color:var(--ink-dim); font-size:13px; margin:0 0 12px 0;">
+        Add the unknown object next to the reference (don't move it), then capture.
+      </p>
+      <div class="row">
+        <button id="measureBtn" disabled>Capture Measurement</button>
+      </div>
+      <div id="measureStatus" class="status"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Result</h2>
+    <div id="refChipWrap"></div>
+
+    <div class="video-frame" style="margin-bottom:18px;">
+      <img id="resultImg" style="display:none;" />
+      <div id="resultPlaceholder" class="empty" style="height:100%; display:flex; align-items:center; justify-content:center; border:none;">
+        no measurement yet
+      </div>
+    </div>
+
+    <div id="resultsTableWrap"></div>
+
+    <div id="thicknessStepWrap" class="step hidden">
+      <div class="step-label">STEP 3 — MEASURE THICKNESS (optional)</div>
+      <p id="thicknessHint" style="color:var(--ink-dim); font-size:13px; margin:0 0 12px 0;">
+        For a circular object: physically stand it on its side (edge) next to
+        the reference, keeping only those two in frame, then capture.
+      </p>
+      <div id="thicknessTargets"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const resultImg = document.getElementById('resultImg');
+const resultPlaceholder = document.getElementById('resultPlaceholder');
+const refChipWrap = document.getElementById('refChipWrap');
+const resultsTableWrap = document.getElementById('resultsTableWrap');
+
+const tabObject = document.getElementById('tabObject');
+const tabCheckerboard = document.getElementById('tabCheckerboard');
+const tabRuler = document.getElementById('tabRuler');
+const objectModePanel = document.getElementById('objectModePanel');
+const checkerboardModePanel = document.getElementById('checkerboardModePanel');
+const rulerModePanel = document.getElementById('rulerModePanel');
+
+const detectBtn = document.getElementById('detectBtn');
+const confirmBtn = document.getElementById('confirmBtn');
+const measureBtn = document.getElementById('measureBtn');
+const measureHint = document.getElementById('measureHint');
+const detectStatus = document.getElementById('detectStatus');
+const confirmStatus = document.getElementById('confirmStatus');
+const measureStatus = document.getElementById('measureStatus');
+
+const shapeInputWrap = document.getElementById('shapeInputWrap');
+const shapeBadge = document.getElementById('shapeBadge');
+const circleInputs = document.getElementById('circleInputs');
+const rectInputs = document.getElementById('rectInputs');
+
+const detectCbBtn = document.getElementById('detectCbBtn');
+const confirmCbBtn = document.getElementById('confirmCbBtn');
+const cbStatus = document.getElementById('cbStatus');
+const cbConfirmStatus = document.getElementById('cbConfirmStatus');
+const cbConfirmWrap = document.getElementById('cbConfirmWrap');
+const cbSquareSizes = document.getElementById('cbSquareSizes');
+
+const detectRulerBtn = document.getElementById('detectRulerBtn');
+const confirmRulerBtn = document.getElementById('confirmRulerBtn');
+const rulerStatus = document.getElementById('rulerStatus');
+const rulerConfirmStatus = document.getElementById('rulerConfirmStatus');
+const rulerConfirmWrap = document.getElementById('rulerConfirmWrap');
+const rulerNumbers = document.getElementById('rulerNumbers');
+
+let detected = null;       // raw /calibrate response (object mode)
+let cbDetected = null;     // raw /calibrate_checkerboard response
+let rulerDetected = null;  // raw /calibrate_ruler response
+let reference = null;      // finalized calibration used for /analyze + /measure_thickness
+
+navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960 } })
+  .then(stream => { video.srcObject = stream; })
+  .catch(err => {
+    detectStatus.textContent = 'Camera error: ' + err.message;
+    detectStatus.className = 'status err';
+  });
+
+function captureFrame() {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+function setStatus(el, msg, ok) {
+  el.textContent = msg;
+  el.className = 'status ' + (ok ? 'ok' : 'err');
+}
+
+function resetCalibration() {
+  reference = null;
+  measureBtn.disabled = true;
+  refChipWrap.innerHTML = '';
+}
+
+// ---------------- mode tabs ----------------
+function activateTab(tab) {
+  tabObject.classList.toggle('active', tab === 'object');
+  tabCheckerboard.classList.toggle('active', tab === 'checkerboard');
+  tabRuler.classList.toggle('active', tab === 'ruler');
+  objectModePanel.classList.toggle('hidden', tab !== 'object');
+  checkerboardModePanel.classList.toggle('hidden', tab !== 'checkerboard');
+  rulerModePanel.classList.toggle('hidden', tab !== 'ruler');
+}
+
+tabObject.addEventListener('click', () => {
+  activateTab('object');
+  measureHint.textContent = "Add the unknown object next to the reference (don't move it), then capture.";
+  resetCalibration();
+});
+
+tabCheckerboard.addEventListener('click', () => {
+  activateTab('checkerboard');
+  measureHint.textContent = 'Remove the checkerboard, place the object to measure, then capture (no reference needed in frame).';
+  resetCalibration();
+});
+
+tabRuler.addEventListener('click', () => {
+  activateTab('ruler');
+  measureHint.textContent = 'Remove the ruler, place the object to measure, then capture (no reference needed in frame).';
+  resetCalibration();
+});
+
+// ---------------- object-mode calibration ----------------
+detectBtn.addEventListener('click', async () => {
+  detectBtn.disabled = true;
+  setStatus(detectStatus, 'Detecting...', true);
+  shapeInputWrap.classList.add('hidden');
+  resetCalibration();
+
+  try {
+    const res = await fetch('/calibrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: captureFrame() })
+    });
+    const data = await res.json();
+
+    if (!data.success) {
+      setStatus(detectStatus, data.error || 'Detection failed.', false);
+    } else {
+      detected = data;
+      setStatus(detectStatus, `Detected: ${data.shape}`, true);
+
+      shapeBadge.textContent = data.shape === 'circle'
+        ? `circle, diameter ${data.circle_diameter_px.toFixed(1)}px (circularity ${data.circularity}, fill ${data.fill_ratio})`
+        : `rectangle, ${data.pixel_width.toFixed(1)} x ${data.pixel_height.toFixed(1)}px (circularity ${data.circularity}, fill ${data.fill_ratio})`;
+
+      circleInputs.classList.toggle('hidden', data.shape !== 'circle');
+      rectInputs.classList.toggle('hidden', data.shape !== 'rectangle');
+      shapeInputWrap.classList.remove('hidden');
+      confirmStatus.textContent = '';
+    }
+  } catch (e) {
+    setStatus(detectStatus, 'Request failed: ' + e.message, false);
+  } finally {
+    detectBtn.disabled = false;
+  }
+});
+
+confirmBtn.addEventListener('click', () => {
+  if (!detected) return;
+
+  if (detected.shape === 'circle') {
+    const diameter = document.getElementById('realDiameter').value;
+    const unit = document.getElementById('unit1').value || 'cm';
+    if (!diameter || parseFloat(diameter) <= 0) {
+      setStatus(confirmStatus, 'Enter the reference diameter.', false);
+      return;
+    }
+    reference = {
+      mode: 'object',
+      shape: 'circle',
+      centroid: detected.centroid,
+      pixel_width: detected.pixel_width,
+      pixel_height: detected.pixel_height,
+      diameter_px: detected.circle_diameter_px,
+      real_diameter: parseFloat(diameter),
+      unit
+    };
+  } else {
+    const w = document.getElementById('realWidth').value;
+    const h = document.getElementById('realHeight').value;
+    const unit = document.getElementById('unit2').value || 'cm';
+    if (!w || parseFloat(w) <= 0 || !h || parseFloat(h) <= 0) {
+      setStatus(confirmStatus, 'Enter both width and height.', false);
+      return;
+    }
+    reference = {
+      mode: 'object',
+      shape: 'rectangle',
+      centroid: detected.centroid,
+      pixel_width: detected.pixel_width,
+      pixel_height: detected.pixel_height,
+      real_width: parseFloat(w),
+      real_height: parseFloat(h),
+      unit
+    };
+  }
+
+  setStatus(confirmStatus, 'Reference locked in.', true);
+  refChipWrap.innerHTML = `<div class="ref-chip"><span class="dot"></span>
+    reference (${reference.shape}) = ${reference.shape === 'circle'
+      ? reference.real_diameter + ' ' + reference.unit + ' diameter'
+      : reference.real_width + ' x ' + reference.real_height + ' ' + reference.unit}</div>`;
+  measureBtn.disabled = false;
+});
+
+// ---------------- checkerboard-mode calibration ----------------
+detectCbBtn.addEventListener('click', async () => {
+  const squaresX = document.getElementById('squaresX').value;
+  const squaresY = document.getElementById('squaresY').value;
+  const squareSize = document.getElementById('squareSize').value;
+  const unit = document.getElementById('cbUnit').value || 'mm';
+
+  if (!squaresX || !squaresY || !squareSize || parseFloat(squareSize) <= 0) {
+    setStatus(cbStatus, 'Enter columns, rows, and square size.', false);
+    return;
+  }
+
+  detectCbBtn.disabled = true;
+  setStatus(cbStatus, 'Detecting checkerboard...', true);
+  cbConfirmWrap.classList.add('hidden');
+  cbSquareSizes.textContent = '';
+  resetCalibration();
+
+  try {
+    const res = await fetch('/calibrate_checkerboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: captureFrame(),
+        squares_x: parseInt(squaresX),
+        squares_y: parseInt(squaresY),
+        square_size: parseFloat(squareSize),
+        unit
+      })
+    });
+    const data = await res.json();
+
+    if (!data.success) {
+      setStatus(cbStatus, data.error || 'Checkerboard detection failed.', false);
+    } else {
+      cbDetected = data;
+      setStatus(cbStatus,
+        `Detected. Avg square: ${data.avg_square_px_x}x${data.avg_square_px_y}px `
+        + `→ ${data.square_size_input}${data.unit} (as entered)`, true);
+
+      resultImg.src = data.annotated_image;
+      resultImg.style.display = 'block';
+      resultPlaceholder.style.display = 'none';
+
+      const allSizesX = data.square_sizes_x.flat();
+      const allSizesY = data.square_sizes_y.flat();
+      const minX = Math.min(...allSizesX), maxX = Math.max(...allSizesX);
+      const minY = Math.min(...allSizesY), maxY = Math.max(...allSizesY);
+      cbSquareSizes.textContent =
+        `per-square consistency check — width range ${minX.toFixed(2)}–${maxX.toFixed(2)}${data.unit}, `
+        + `height range ${minY.toFixed(2)}–${maxY.toFixed(2)}${data.unit} `
+        + `(should all sit close to ${data.square_size_input}${data.unit})`;
+
+      cbConfirmWrap.classList.remove('hidden');
+      cbConfirmStatus.textContent = '';
+    }
+  } catch (e) {
+    setStatus(cbStatus, 'Request failed: ' + e.message, false);
+  } finally {
+    detectCbBtn.disabled = false;
+  }
+});
+
+confirmCbBtn.addEventListener('click', () => {
+  if (!cbDetected) return;
+
+  reference = {
+    mode: 'checkerboard',
+    ratio_x: cbDetected.ratio_x,
+    ratio_y: cbDetected.ratio_y,
+    unit: cbDetected.unit
+  };
+
+  setStatus(cbConfirmStatus, 'Checkerboard calibration locked in.', true);
+  refChipWrap.innerHTML = `<div class="ref-chip"><span class="dot"></span>
+    checkerboard calibration = ${cbDetected.avg_square_px_x.toFixed(1)}px / ${cbDetected.square_size_input}${cbDetected.unit}</div>`;
+  measureBtn.disabled = false;
+});
+
+// ---------------- ruler-mode calibration (OCR) ----------------
+detectRulerBtn.addEventListener('click', async () => {
+  const unit = document.getElementById('rulerUnit').value || 'cm';
+
+  detectRulerBtn.disabled = true;
+  setStatus(rulerStatus, 'Reading ruler markings...', true);
+  rulerConfirmWrap.classList.add('hidden');
+  rulerNumbers.textContent = '';
+  resetCalibration();
+
+  try {
+    const res = await fetch('/calibrate_ruler', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: captureFrame(), unit })
+    });
+    const data = await res.json();
+
+    if (data.annotated_image) {
+      resultImg.src = data.annotated_image;
+      resultImg.style.display = 'block';
+      resultPlaceholder.style.display = 'none';
+    }
+
+    if (!data.success) {
+      setStatus(rulerStatus, data.error || 'Ruler detection failed.', false);
+    } else {
+      rulerDetected = data;
+      setStatus(rulerStatus,
+        `Detected ${data.matched_count} number(s) → ${data.ratio_x.toFixed(2)}px / ${data.unit}`, true);
+
+      const values = data.numbers_detected.map(n => n.value).sort((a, b) => a - b);
+      rulerNumbers.textContent = `numbers read: ${values.join(', ')}`;
+
+      rulerConfirmWrap.classList.remove('hidden');
+      rulerConfirmStatus.textContent = '';
+    }
+  } catch (e) {
+    setStatus(rulerStatus, 'Request failed: ' + e.message, false);
+  } finally {
+    detectRulerBtn.disabled = false;
+  }
+});
+
+confirmRulerBtn.addEventListener('click', () => {
+  if (!rulerDetected) return;
+
+  reference = {
+    mode: 'ruler',
+    ratio_x: rulerDetected.ratio_x,
+    ratio_y: rulerDetected.ratio_y,
+    unit: rulerDetected.unit
+  };
+
+  setStatus(rulerConfirmStatus, 'Ruler calibration locked in.', true);
+  refChipWrap.innerHTML = `<div class="ref-chip"><span class="dot"></span>
+    ruler calibration = ${rulerDetected.ratio_x.toFixed(2)}px / ${rulerDetected.unit} (OCR, ${rulerDetected.matched_count} numbers)</div>`;
+  measureBtn.disabled = false;
+});
+
+// ---------------- Step 2: measure ----------------
+measureBtn.addEventListener('click', async () => {
+  if (!reference) return;
+  measureBtn.disabled = true;
+  setStatus(measureStatus, 'Measuring...', true);
+
+  let body;
+  if (reference.mode === 'checkerboard' || reference.mode === 'ruler') {
+    body = {
+      mode: reference.mode,
+      image: captureFrame(),
+      ratio_x: reference.ratio_x,
+      ratio_y: reference.ratio_y,
+      unit: reference.unit
+    };
+  } else {
+    body = {
+      mode: 'object',
+      image: captureFrame(),
+      reference_centroid: reference.centroid,
+      reference_shape: reference.shape,
+      reference_pixel_width: reference.pixel_width,
+      reference_pixel_height: reference.pixel_height,
+      unit: reference.unit
+    };
+    if (reference.shape === 'circle') {
+      body.reference_diameter_px = reference.diameter_px;
+      body.reference_real_diameter = reference.real_diameter;
+    } else {
+      body.reference_real_width = reference.real_width;
+      body.reference_real_height = reference.real_height;
+    }
+  }
+
+  try {
+    const res = await fetch('/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+
+    if (!data.success) {
+      setStatus(measureStatus, data.error || 'Measurement failed.', false);
+    } else {
+      setStatus(measureStatus, `${data.objects.length} object(s) measured.`, true);
+      resultImg.src = data.annotated_image;
+      resultImg.style.display = 'block';
+      resultPlaceholder.style.display = 'none';
+
+      let rows = data.objects.map((o, i) => {
+        const dims = o.shape === 'circle'
+          ? `<td colspan="2">diameter ${o.diameter} ${o.unit}</td>`
+          : `<td>${o.width} ${o.unit}</td><td>${o.height} ${o.unit}</td>`;
+        return `<tr>
+          <td><span class="obj-tag">${i + 1}</span>${o.shape}</td>
+          ${dims}
+        </tr>`;
+      }).join('');
+
+      resultsTableWrap.innerHTML = `
+        <table class="results">
+          <thead><tr><th>object</th><th>width / diameter</th><th>height</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+
+      buildThicknessTargets(data.objects);
+    }
+  } catch (e) {
+    setStatus(measureStatus, 'Request failed: ' + e.message, false);
+  } finally {
+    measureBtn.disabled = false;
+  }
+});
+
+// ---------------- Step 3: thickness ----------------
+function buildThicknessTargets(objects) {
+  const circles = objects.filter(o => o.shape === 'circle');
+  const wrap = document.getElementById('thicknessStepWrap');
+  const targets = document.getElementById('thicknessTargets');
+  const hint = document.getElementById('thicknessHint');
+
+  if (circles.length === 0) {
+    wrap.classList.add('hidden');
+    targets.innerHTML = '';
+    return;
+  }
+
+  hint.textContent = (reference.mode === 'checkerboard' || reference.mode === 'ruler')
+    ? 'Physically stand the object on its side (edge). Only that object should be in frame -- no reference needed.'
+    : "Physically stand the object on its side (edge) next to the reference, keeping only those two in frame, then capture.";
+
+  wrap.classList.remove('hidden');
+  targets.innerHTML = circles.map((o, i) => `
+    <div class="thickness-row" data-diameter="${o.diameter}" data-unit="${o.unit}">
+      <span class="label">circle, diameter ${o.diameter} ${o.unit}</span>
+      <button class="measureThicknessBtn">Capture Thickness</button>
+      <span class="result"></span>
+    </div>
+  `).join('');
+
+  targets.querySelectorAll('.measureThicknessBtn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const row = btn.closest('.thickness-row');
+      const resultEl = row.querySelector('.result');
+      const expectedDiameter = parseFloat(row.dataset.diameter);
+
+      if (!reference) {
+        resultEl.textContent = 'Calibration lost -- recalibrate.';
+        resultEl.className = 'result err';
+        return;
+      }
+
+      btn.disabled = true;
+      resultEl.textContent = 'Measuring...';
+      resultEl.className = 'result';
+
+      let body;
+      if (reference.mode === 'checkerboard' || reference.mode === 'ruler') {
+        body = {
+          mode: reference.mode,
+          image: captureFrame(),
+          ratio_x: reference.ratio_x,
+          ratio_y: reference.ratio_y,
+          expected_diameter: expectedDiameter,
+          unit: reference.unit
+        };
+      } else {
+        body = {
+          mode: 'object',
+          image: captureFrame(),
+          reference_centroid: reference.centroid,
+          reference_shape: reference.shape,
+          reference_pixel_width: reference.pixel_width,
+          reference_pixel_height: reference.pixel_height,
+          expected_diameter: expectedDiameter,
+          unit: reference.unit
+        };
+        if (reference.shape === 'circle') {
+          body.reference_diameter_px = reference.diameter_px;
+          body.reference_real_diameter = reference.real_diameter;
+        } else {
+          body.reference_real_width = reference.real_width;
+          body.reference_real_height = reference.real_height;
+        }
+      }
+
+      try {
+        const res = await fetch('/measure_thickness', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+
+        if (!data.success) {
+          resultEl.textContent = data.error || 'Thickness measurement failed.';
+          resultEl.className = 'result err';
+        } else {
+          resultEl.textContent = `D=${data.diameter_confirmed}${data.unit}  T=${data.thickness}${data.unit}`;
+          resultEl.className = 'result';
+          if (data.annotated_image) {
+            resultImg.src = data.annotated_image;
+            resultImg.style.display = 'block';
+            resultPlaceholder.style.display = 'none';
+          }
+        }
+      } catch (e) {
+        resultEl.textContent = 'Request failed: ' + e.message;
+        resultEl.className = 'result err';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+</script>
+
+</body>
+</html>

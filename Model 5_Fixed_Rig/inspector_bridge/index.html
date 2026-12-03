@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bore Inspection — Beta (Python backend)</title>
+<style>
+  :root{
+    --bg: #14181c;
+    --panel: #1c2127;
+    --panel-2: #232a32;
+    --line: #313a44;
+    --text: #e7ebef;
+    --dim: #8b97a5;
+    --amber: #e8a33d;
+    --green: #4caf6e;
+    --red: #e0554f;
+    --mono: 'SF Mono', 'Consolas', 'Menlo', monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+    padding: 20px;
+  }
+  .wrap{ max-width: 1180px; margin: 0 auto; }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 18px;
+  }
+  header h1{ font-size: 17px; margin:0; letter-spacing:0.02em; font-weight:600;}
+  header .sub{ color:var(--dim); font-size:12.5px; margin-top:3px; font-family: var(--mono);}
+
+  .step-badge{
+    font-family: var(--mono); font-size: 22px; font-weight:700;
+    background: var(--panel-2); border:1px solid var(--line);
+    padding: 8px 18px; border-radius: 6px; min-width: 64px; text-align:center;
+  }
+  .step-badge.pass{ color: var(--green); border-color: var(--green); }
+  .step-badge.fail{ color: var(--red); border-color: var(--red); }
+
+  .grid{ display:grid; grid-template-columns: 1fr 320px; gap: 18px; }
+  @media (max-width: 900px){ .grid{ grid-template-columns: 1fr; } }
+
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; }
+
+  .mode-toggle{ display:flex; gap:8px; margin-bottom:14px; }
+  .mode-toggle button{
+    flex:1; padding:9px; border-radius:6px; border:1px solid var(--line);
+    background:var(--panel-2); color:var(--dim); cursor:pointer; font-size:13px;
+  }
+  .mode-toggle button.active{ background: var(--amber); color:#1a1a1a; border-color:var(--amber); font-weight:600;}
+
+  .stage{ position:relative; background:#000; border-radius:6px; overflow:hidden; }
+  .stage video, .stage canvas, .stage img{ width:100%; display:block; }
+  #overlay{ cursor:crosshair; }
+
+  .stage-empty{
+    aspect-ratio: 4/3; display:flex; align-items:center; justify-content:center;
+    color: var(--dim); font-size:13px; text-align:center; padding: 20px;
+  }
+
+  .controls{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button.btn{
+    padding: 9px 14px; border-radius:6px; border:1px solid var(--line);
+    background:var(--panel-2); color:var(--text); cursor:pointer; font-size:13px;
+  }
+  button.btn:hover{ border-color: var(--amber); }
+  button.btn:disabled{ opacity:0.4; cursor:not-allowed; }
+  button.btn.primary{ background: var(--amber); color:#1a1a1a; border-color:var(--amber); font-weight:600;}
+  button.btn.primary:hover{ filter:brightness(1.08); }
+  button.btn.active{ border-color: var(--amber); color: var(--amber); }
+
+  input[type=file]{ display:none; }
+  label.upload-label{
+    padding: 9px 14px; border-radius:6px; border:1px dashed var(--line);
+    color:var(--dim); cursor:pointer; font-size:13px; display:inline-block;
+  }
+
+  fieldset{ border:1px solid var(--line); border-radius:6px; margin-top:12px; padding:10px 12px; }
+  legend{ font-size:11.5px; color:var(--dim); text-transform:uppercase; letter-spacing:0.05em; padding:0 4px;}
+  .radio-row{ display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; }
+  .radio-row label{ display:flex; align-items:center; gap:5px; cursor:pointer; }
+  .calib-row{ display:flex; gap:8px; align-items:center; margin-top:10px; font-size:12.5px; color:var(--dim); flex-wrap:wrap;}
+  .calib-row input{
+    width: 70px; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:4px; padding:5px 7px; font-family:var(--mono); font-size:12.5px;
+  }
+
+  .hint{ font-size:12px; color:var(--dim); margin-top:8px; line-height:1.5;}
+  .warn{ font-size:12px; color:var(--amber); margin-top:8px; line-height:1.5;}
+  .err{ font-size:12px; color:var(--red); margin-top:8px; line-height:1.5;}
+
+  .side h3{ font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:var(--dim); margin: 0 0 10px; }
+  .progress{ display:flex; gap:6px; margin-bottom:16px; }
+  .progress .dot{
+    flex:1; height:5px; border-radius:3px; background:var(--panel-2); border:1px solid var(--line);
+  }
+  .progress .dot.done{ background: var(--green); border-color:var(--green); }
+  .progress .dot.current{ background: var(--amber); border-color:var(--amber); }
+
+  .result-row{
+    display:flex; justify-content:space-between; align-items:baseline;
+    padding: 9px 0; border-bottom: 1px solid var(--line); font-size:13px;
+  }
+  .result-row:last-child{ border-bottom:none; }
+  .result-row .label{ color:var(--dim); }
+  .result-row .value{ font-family: var(--mono); }
+  .result-row .value.pass{ color: var(--green); }
+  .result-row .value.fail{ color: var(--red); }
+
+  .settings{ margin-top:16px; }
+  .settings summary{ cursor:pointer; font-size:12px; color:var(--dim); }
+  .settings table{ width:100%; margin-top:10px; font-size:12px; border-collapse:collapse; }
+  .settings td{ padding:4px 2px; }
+  .settings input{
+    width: 64px; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:4px; padding:4px 6px; font-family:var(--mono); font-size:12px;
+  }
+
+  #beStatus{ font-family: var(--mono); font-size:12px; }
+  #beStatus.ok{ color: var(--green); }
+  #beStatus.bad{ color: var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Bore Inspection — Beta</h1>
+      <div class="sub" id="beStatus">checking backend…</div>
+    </div>
+    <div class="step-badge" id="stepBadge">1</div>
+  </header>
+
+  <div class="grid">
+
+    <div class="panel">
+      <div class="mode-toggle">
+        <button id="stepBBtn" class="active">Step 1 — Bore B + Boss</button>
+        <button id="stepABtn">Step 2 — Bore A</button>
+      </div>
+
+      <div class="mode-toggle">
+        <button id="modeUploadBtn" class="active">Upload image</button>
+        <button id="modeLiveBtn">Live camera</button>
+      </div>
+
+      <div class="stage" id="stage">
+        <div class="stage-empty" id="stageEmpty">Upload a photo, or start the camera, to begin.</div>
+        <video id="video" playsinline style="display:none;"></video>
+        <canvas id="overlay" style="display:none;"></canvas>
+      </div>
+
+      <div class="controls">
+        <label class="upload-label" id="uploadLabel">
+          Choose photo…
+          <input type="file" id="fileInput" accept="image/*">
+        </label>
+        <button class="btn primary" id="startCamBtn" style="display:none;">Start camera</button>
+        <button class="btn" id="captureBtn" style="display:none;" disabled>Capture frame</button>
+        <button class="btn" id="manualCircleBtn" disabled>Click 3 pts on bore edge (manual override)</button>
+        <button class="btn primary" id="analyzeBtn" disabled>Analyze</button>
+        <button class="btn" id="resetBtn">Clear image</button>
+      </div>
+
+      <fieldset>
+        <legend>Calibration</legend>
+        <div class="radio-row">
+          <label><input type="radio" name="calibMode" value="saved" checked> Use saved rig calibration <span style="color:var(--dim);">(recommended)</span></label>
+          <label><input type="radio" name="calibMode" value="auto_ruler"> Auto-detect ruler in this photo</label>
+          <label><input type="radio" name="calibMode" value="manual_points"> Click 2 ruler points in this photo</label>
+          <label><input type="radio" name="calibMode" value="no_calib"> Skip (pixels only)</label>
+        </div>
+        <div class="calib-row" id="savedCalibRow">
+          <span id="savedCalibStatus">checking saved calibration…</span>
+        </div>
+        <div class="calib-row" id="autoRulerRow" style="display:none;">
+          mm per tick <input id="tickMm" value="1.0">
+        </div>
+        <div class="calib-row" id="manualPtsRow" style="display:none;">
+          <button class="btn" id="pickCalibBtn" disabled>Click 2 points on the ruler</button>
+          known distance (mm) <input id="calibMm" value="50">
+          <span id="calibPtsStatus"></span>
+        </div>
+      </fieldset>
+
+      <details class="settings" id="calibRigPanel">
+        <summary>Calibrate rig (one-time — do this once, then every photo can skip the ruler)</summary>
+        <div style="margin-top:10px;">
+          <div class="hint" style="margin-top:0;">
+            Take one photo of a ruler on the fixture, in the same camera position you'll use for every
+            inspection photo afterward. This works out how many pixels equal 1mm at that fixed distance,
+            and saves it — future photos don't need a ruler at all, as long as the camera doesn't move.
+            If you ever bump the camera or change the stand height, just redo this once.
+          </div>
+          <div class="stage" id="calibStage" style="margin-top:10px;max-width:420px;">
+            <div class="stage-empty" id="calibStageEmpty" style="aspect-ratio:4/3;font-size:12px;">Upload a ruler photo to calibrate.</div>
+            <canvas id="calibOverlay" style="display:none;"></canvas>
+          </div>
+          <div class="controls">
+            <label class="upload-label" id="calibUploadLabel">
+              Choose ruler photo…
+              <input type="file" id="calibFileInput" accept="image/*">
+            </label>
+            <button class="btn" id="calibClearBtn">Clear</button>
+          </div>
+          <div class="radio-row" style="margin-top:10px;">
+            <label><input type="radio" name="calibRigMethod" value="auto_ruler" checked> Auto-detect ruler</label>
+            <label><input type="radio" name="calibRigMethod" value="manual_points"> Click 2 points manually</label>
+          </div>
+          <div class="calib-row" id="calibRigAutoRow">
+            mm per tick <input id="calibRigTickMm" value="1.0">
+          </div>
+          <div class="calib-row" id="calibRigManualRow" style="display:none;">
+            <button class="btn" id="calibRigPickBtn" disabled>Click 2 points on the ruler</button>
+            known distance (mm) <input id="calibRigMm" value="50">
+            <span id="calibRigPtsStatus"></span>
+          </div>
+          <div class="controls">
+            <button class="btn primary" id="calibRigSaveBtn" disabled>Save calibration</button>
+          </div>
+          <div class="warn" id="calibRigErr" style="display:none;"></div>
+        </div>
+      </details>
+
+      <div class="hint" id="hint">
+        Frame the part (and, for auto-ruler, a graduated ruler flat alongside it) fully in shot, then click <b>Analyze</b>.
+        The image is sent to the local Python backend, which runs the exact same detection code as the CLI.
+      </div>
+      <div class="warn" id="warnBox" style="display:none;"></div>
+      <div class="err" id="errBox" style="display:none;"></div>
+
+      <details class="settings">
+        <summary>Tolerances (edit if the drawing readout is off)</summary>
+        <table>
+          <tr><td>Bore B Ø nominal</td><td><input id="cfgBoreBNom" value="71.90"></td>
+              <td>+</td><td><input id="cfgBoreBPlus" value="0.03"></td>
+              <td>−</td><td><input id="cfgBoreBMinus" value="0"></td></tr>
+          <tr><td>Bore A Ø nominal</td><td><input id="cfgBoreANom" value="64.0"></td>
+              <td>+</td><td><input id="cfgBoreAPlus" value="0.03"></td>
+              <td>−</td><td><input id="cfgBoreAMinus" value="0"></td></tr>
+        </table>
+      </details>
+    </div>
+
+    <div class="panel side">
+      <h3>Workflow</h3>
+      <div class="progress">
+        <div class="dot current" id="dot1"></div>
+        <div class="dot" id="dot2"></div>
+      </div>
+
+      <div id="resultsBox">
+        <div class="result-row"><span class="label">Step 1 — Bore B</span><span class="value" id="r1bore">—</span></div>
+        <div class="result-row"><span class="label">Step 1 — Boss</span><span class="value" id="r1boss">—</span></div>
+        <div class="result-row"><span class="label">Step 2 — Bore A</span><span class="value" id="r2bore">—</span></div>
+      </div>
+
+      <h3 style="margin-top:18px;">Last annotated result</h3>
+      <div class="stage" id="resultStage">
+        <div class="stage-empty" style="aspect-ratio:1/1;font-size:12px;">No result yet</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------
+let step = "boreB";
+let mode = "upload";          // "upload" | "live"
+let stream = null;
+let currentImageBlob = null;  // Blob for whatever image is currently staged
+let naturalW = 0, naturalH = 0; // full-res dims of the staged image
+let displayScale = 1;         // displayed-canvas px -> full-res px factor
+
+let calibClickMode = false;   // collecting 2 ruler points
+let calibPts = [];
+let manualClickMode = false;  // collecting 3 bore-edge points
+let manualPts = [];
+
+const els = {};
+["video","overlay","stage","stageEmpty","startCamBtn","uploadLabel","fileInput",
+ "captureBtn","analyzeBtn","manualCircleBtn","resetBtn","hint","warnBox","errBox","stepBadge",
+ "beStatus","modeLiveBtn","modeUploadBtn","stepBBtn","stepABtn","dot1","dot2",
+ "r1bore","r1boss","r2bore","resultStage","pickCalibBtn","calibPtsStatus",
+ "savedCalibRow","savedCalibStatus","autoRulerRow","manualPtsRow","tickMm","calibMm",
+ "calibStage","calibStageEmpty","calibOverlay","calibUploadLabel","calibFileInput","calibClearBtn",
+ "calibRigAutoRow","calibRigManualRow","calibRigTickMm","calibRigMm","calibRigPickBtn",
+ "calibRigPtsStatus","calibRigSaveBtn","calibRigErr"].forEach(id => els[id] = document.getElementById(id));
+
+const overlayCtx = els.overlay.getContext("2d");
+const calibOverlayCtx = els.calibOverlay.getContext("2d");
+
+// ---------------------------------------------------------------------
+// Backend health check
+// ---------------------------------------------------------------------
+fetch(location.href).then(r => {
+  els.beStatus.textContent = "backend connected";
+  els.beStatus.className = "ok";
+}).catch(() => {
+  els.beStatus.textContent = "backend unreachable — is app.py running?";
+  els.beStatus.className = "bad";
+});
+
+// ---------------------------------------------------------------------
+// Step toggle
+// ---------------------------------------------------------------------
+els.stepBBtn.onclick = () => setStep("boreB");
+els.stepABtn.onclick = () => setStep("boreA");
+function setStep(s){
+  step = s;
+  els.stepBBtn.classList.toggle("active", s === "boreB");
+  els.stepABtn.classList.toggle("active", s === "boreA");
+  els.stepBadge.textContent = s === "boreB" ? "1" : "2";
+  els.dot1.className = "dot " + (s === "boreB" ? "current" : "done");
+  els.dot2.className = "dot " + (s === "boreA" ? "current" : "");
+}
+
+// ---------------------------------------------------------------------
+// Source mode: upload vs live camera
+// ---------------------------------------------------------------------
+els.modeUploadBtn.onclick = () => setMode("upload");
+els.modeLiveBtn.onclick = () => setMode("live");
+
+function setMode(m){
+  mode = m;
+  els.modeUploadBtn.classList.toggle("active", m === "upload");
+  els.modeLiveBtn.classList.toggle("active", m === "live");
+  els.uploadLabel.style.display = m === "upload" ? "inline-block" : "none";
+  els.startCamBtn.style.display = m === "live" ? "inline-block" : "none";
+  els.captureBtn.style.display = m === "live" ? "inline-block" : "none";
+  if (m === "upload") stopCamera();
+  clearStage();
+}
+
+els.fileInput.onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    stageImage(img, f);
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+};
+
+els.startCamBtn.onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}});
+    els.video.srcObject = stream;
+    els.video.style.display = "block";
+    els.stageEmpty.style.display = "none";
+    els.overlay.style.display = "none";
+    await els.video.play();
+    els.captureBtn.disabled = false;
+  } catch (err) {
+    showErr("Could not access camera: " + err.message);
+  }
+};
+
+els.captureBtn.onclick = () => {
+  const c = document.createElement("canvas");
+  c.width = els.video.videoWidth;
+  c.height = els.video.videoHeight;
+  c.getContext("2d").drawImage(els.video, 0, 0);
+  c.toBlob((blob) => {
+    const img = new Image();
+    const url = URL.createObjectURL(blob);
+    img.onload = () => { stageImage(img, blob); URL.revokeObjectURL(url); };
+    img.src = url;
+  }, "image/jpeg", 0.92);
+};
+
+function stopCamera(){
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  els.video.style.display = "none";
+  els.captureBtn.disabled = true;
+}
+
+// ---------------------------------------------------------------------
+// Staging a chosen/captured image onto the overlay canvas
+// ---------------------------------------------------------------------
+function stageImage(img, blobOrFile){
+  currentImageBlob = blobOrFile;
+  naturalW = img.naturalWidth;
+  naturalH = img.naturalHeight;
+
+  stopCamera();
+  els.video.style.display = "none";
+  els.stageEmpty.style.display = "none";
+
+  const maxDisplayW = 900;
+  displayScale = naturalW > maxDisplayW ? maxDisplayW / naturalW : 1;
+  els.overlay.width = naturalW * displayScale;
+  els.overlay.height = naturalH * displayScale;
+  els.overlay.style.display = "block";
+  overlayCtx.drawImage(img, 0, 0, els.overlay.width, els.overlay.height);
+  els.overlay._sourceImg = img;
+
+  els.analyzeBtn.disabled = false;
+  els.manualCircleBtn.disabled = false;
+  els.pickCalibBtn.disabled = false;
+  calibPts = []; manualPts = [];
+  els.calibPtsStatus.textContent = "";
+  hideMsgs();
+}
+
+function clearStage(){
+  currentImageBlob = null;
+  els.overlay.style.display = "none";
+  els.stageEmpty.style.display = "flex";
+  els.stageEmpty.textContent = "Upload a photo, or start the camera, to begin.";
+  els.analyzeBtn.disabled = true;
+  els.manualCircleBtn.disabled = true;
+  els.pickCalibBtn.disabled = true;
+  els.fileInput.value = "";
+  calibPts = []; manualPts = [];
+  els.calibPtsStatus.textContent = "";
+  hideMsgs();
+}
+els.resetBtn.onclick = clearStage;
+
+// ---------------------------------------------------------------------
+// Calibration mode radios
+// ---------------------------------------------------------------------
+document.querySelectorAll('input[name=calibMode]').forEach(r => {
+  r.onchange = () => {
+    const v = document.querySelector('input[name=calibMode]:checked').value;
+    els.savedCalibRow.style.display = v === "saved" ? "flex" : "none";
+    els.autoRulerRow.style.display = v === "auto_ruler" ? "flex" : "none";
+    els.manualPtsRow.style.display = v === "manual_points" ? "flex" : "none";
+  };
+});
+
+// ---------------------------------------------------------------------
+// Saved rig calibration status (shown in the main Calibration fieldset)
+// ---------------------------------------------------------------------
+function fmtCalibStatus(calib){
+  if (!calib || !calib.px_per_mm){
+    return {text: "Not calibrated yet — open \"Calibrate rig\" below.", ok: false};
+  }
+  const when = calib.calibrated_at ? new Date(calib.calibrated_at).toLocaleString() : "unknown time";
+  return {text: `Calibrated: ${calib.px_per_mm.toFixed(3)} px/mm (${calib.method}), saved ${when}.`, ok: true};
+}
+
+async function refreshSavedCalibStatus(){
+  try {
+    const r = await fetch("/api/calibration");
+    const calib = await r.json();
+    const s = fmtCalibStatus(calib);
+    els.savedCalibStatus.textContent = s.text;
+    els.savedCalibStatus.style.color = s.ok ? "var(--green)" : "var(--amber)";
+    return calib;
+  } catch (e) {
+    els.savedCalibStatus.textContent = "Could not check saved calibration — is the backend running?";
+    els.savedCalibStatus.style.color = "var(--red)";
+    return null;
+  }
+}
+refreshSavedCalibStatus();
+
+// ---------------------------------------------------------------------
+// "Calibrate rig" panel — separate mini image stage, one-time setup
+// ---------------------------------------------------------------------
+let calibRigBlob = null;
+let calibRigNaturalW = 0, calibRigNaturalH = 0;
+let calibRigDisplayScale = 1;
+let calibRigClickMode = false;
+let calibRigPts = [];
+
+document.querySelectorAll('input[name=calibRigMethod]').forEach(r => {
+  r.onchange = () => {
+    const v = document.querySelector('input[name=calibRigMethod]:checked').value;
+    els.calibRigAutoRow.style.display = v === "auto_ruler" ? "flex" : "none";
+    els.calibRigManualRow.style.display = v === "manual_points" ? "flex" : "none";
+  };
+});
+
+els.calibFileInput.onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    calibRigBlob = f;
+    calibRigNaturalW = img.naturalWidth;
+    calibRigNaturalH = img.naturalHeight;
+    els.calibStageEmpty.style.display = "none";
+    const maxW = 420;
+    calibRigDisplayScale = calibRigNaturalW > maxW ? maxW / calibRigNaturalW : 1;
+    els.calibOverlay.width = calibRigNaturalW * calibRigDisplayScale;
+    els.calibOverlay.height = calibRigNaturalH * calibRigDisplayScale;
+    els.calibOverlay.style.display = "block";
+    calibOverlayCtx.drawImage(img, 0, 0, els.calibOverlay.width, els.calibOverlay.height);
+    els.calibOverlay._sourceImg = img;
+    els.calibRigPickBtn.disabled = false;
+    els.calibRigSaveBtn.disabled = false;
+    calibRigPts = [];
+    els.calibRigPtsStatus.textContent = "";
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+};
+
+els.calibClearBtn.onclick = () => {
+  calibRigBlob = null;
+  els.calibOverlay.style.display = "none";
+  els.calibStageEmpty.style.display = "flex";
+  els.calibFileInput.value = "";
+  els.calibRigPickBtn.disabled = true;
+  els.calibRigSaveBtn.disabled = true;
+  calibRigPts = [];
+  els.calibRigPtsStatus.textContent = "";
+  els.calibRigErr.style.display = "none";
+};
+
+els.calibRigPickBtn.onclick = () => {
+  calibRigClickMode = true;
+  calibRigPts = [];
+  els.calibRigPtsStatus.textContent = "click 2 points on the ruler…";
+  redrawCalibOverlay();
+};
+
+els.calibOverlay.onclick = (e) => {
+  if (!calibRigClickMode) return;
+  const rect = els.calibOverlay.getBoundingClientRect();
+  const dx = e.clientX - rect.left, dy = e.clientY - rect.top;
+  const fx = dx * (calibRigNaturalW / rect.width), fy = dy * (calibRigNaturalH / rect.height);
+  calibRigPts.push([fx, fy]);
+  if (calibRigPts.length === 2){
+    calibRigClickMode = false;
+    els.calibRigPtsStatus.textContent = "2 points set ✓";
+  } else {
+    els.calibRigPtsStatus.textContent = "click 1 more point…";
+  }
+  redrawCalibOverlay();
+};
+
+function redrawCalibOverlay(){
+  if (!els.calibOverlay._sourceImg) return;
+  calibOverlayCtx.drawImage(els.calibOverlay._sourceImg, 0, 0, els.calibOverlay.width, els.calibOverlay.height);
+  calibOverlayCtx.fillStyle = "#e8a33d";
+  calibRigPts.forEach(p => {
+    calibOverlayCtx.beginPath();
+    calibOverlayCtx.arc(p[0]*calibRigDisplayScale, p[1]*calibRigDisplayScale, 5, 0, Math.PI*2);
+    calibOverlayCtx.fill();
+  });
+}
+
+els.calibRigSaveBtn.onclick = async () => {
+  els.calibRigErr.style.display = "none";
+  if (!calibRigBlob){ return; }
+  const method = document.querySelector('input[name=calibRigMethod]:checked').value;
+  if (method === "manual_points" && calibRigPts.length !== 2){
+    els.calibRigErr.textContent = "Click 2 points on the ruler first.";
+    els.calibRigErr.style.display = "block";
+    return;
+  }
+  const fd = new FormData();
+  fd.append("image", calibRigBlob, "calib.jpg");
+  fd.append("method", method);
+  fd.append("tick_mm", els.calibRigTickMm.value);
+  fd.append("calib_mm", els.calibRigMm.value);
+  if (method === "manual_points"){
+    fd.append("calib_p1", calibRigPts[0].join(","));
+    fd.append("calib_p2", calibRigPts[1].join(","));
+  }
+  els.calibRigSaveBtn.disabled = true;
+  els.calibRigSaveBtn.textContent = "Saving…";
+  try {
+    const resp = await fetch("/api/calibrate", {method: "POST", body: fd});
+    const data = await resp.json();
+    if (!resp.ok){
+      els.calibRigErr.textContent = data.error || "Calibration failed.";
+      els.calibRigErr.style.display = "block";
+      return;
+    }
+    await refreshSavedCalibStatus();
+    // switch the main workflow to use the calibration we just saved
+    document.querySelector('input[name=calibMode][value=saved]').checked = true;
+    els.savedCalibRow.style.display = "flex";
+    els.autoRulerRow.style.display = "none";
+    els.manualPtsRow.style.display = "none";
+  } catch (e) {
+    els.calibRigErr.textContent = "Could not reach backend: " + e.message;
+    els.calibRigErr.style.display = "block";
+  } finally {
+    els.calibRigSaveBtn.disabled = false;
+    els.calibRigSaveBtn.textContent = "Save calibration";
+  }
+};
+
+els.pickCalibBtn.onclick = () => {
+  calibClickMode = true;
+  manualClickMode = false;
+  calibPts = [];
+  els.calibPtsStatus.textContent = "click 2 points on the ruler…";
+  redrawOverlay();
+};
+
+els.manualCircleBtn.onclick = () => {
+  manualClickMode = true;
+  calibClickMode = false;
+  manualPts = [];
+  redrawOverlay();
+};
+
+els.overlay.onclick = (e) => {
+  if (!calibClickMode && !manualClickMode) return;
+  const rect = els.overlay.getBoundingClientRect();
+  const dx = e.clientX - rect.left, dy = e.clientY - rect.top;
+  // Convert from CSS-rendered pixel position (rect.width/height, which can
+  // differ from the canvas's internal backing-store size) directly to
+  // full-resolution image pixel coords.
+  const fx = dx * (naturalW / rect.width), fy = dy * (naturalH / rect.height);
+
+  if (calibClickMode){
+    calibPts.push([fx, fy]);
+    if (calibPts.length === 2){
+      calibClickMode = false;
+      els.calibPtsStatus.textContent = "2 points set ✓";
+    } else {
+      els.calibPtsStatus.textContent = "click 1 more point…";
+    }
+  } else if (manualClickMode){
+    manualPts.push([fx, fy]);
+    if (manualPts.length === 3){
+      manualClickMode = false;
+    }
+  }
+  redrawOverlay();
+};
+
+function redrawOverlay(){
+  if (!els.overlay._sourceImg) return;
+  overlayCtx.drawImage(els.overlay._sourceImg, 0, 0, els.overlay.width, els.overlay.height);
+  overlayCtx.fillStyle = "#e8a33d";
+  calibPts.forEach(p => {
+    overlayCtx.beginPath();
+    overlayCtx.arc(p[0]*displayScale, p[1]*displayScale, 5, 0, Math.PI*2);
+    overlayCtx.fill();
+  });
+  overlayCtx.fillStyle = "#e0554f";
+  manualPts.forEach(p => {
+    overlayCtx.beginPath();
+    overlayCtx.arc(p[0]*displayScale, p[1]*displayScale, 5, 0, Math.PI*2);
+    overlayCtx.fill();
+  });
+}
+
+// ---------------------------------------------------------------------
+// Analyze -> POST to Flask backend
+// ---------------------------------------------------------------------
+els.analyzeBtn.onclick = async () => {
+  hideMsgs();
+  if (!currentImageBlob){ showErr("No image staged yet."); return; }
+
+  const calibMode = document.querySelector('input[name=calibMode]:checked').value;
+  if (calibMode === "manual_points" && calibPts.length !== 2){
+    showErr("Click 2 points on the ruler first (or switch calibration mode).");
+    return;
+  }
+  if (manualPts.length !== 0 && manualPts.length !== 3){
+    showErr("Manual circle override needs exactly 3 points — finish clicking or clear them.");
+    return;
+  }
+
+  const fd = new FormData();
+  fd.append("image", currentImageBlob, "frame.jpg");
+  fd.append("step", step);
+  fd.append("calib_mode", calibMode);
+  fd.append("tick_mm", els.tickMm.value);
+  fd.append("calib_mm", els.calibMm.value);
+  if (calibMode === "manual_points"){
+    fd.append("calib_p1", calibPts[0].join(","));
+    fd.append("calib_p2", calibPts[1].join(","));
+  }
+  if (manualPts.length === 3){
+    fd.append("manual_circle", manualPts.map(p => p.join(",")).join(";"));
+  }
+  const nomKey = step === "boreB" ? "bore_B" : "bore_A";
+  const nomPrefix = step === "boreB" ? "cfgBoreB" : "cfgBoreA";
+  fd.append(`${nomKey}_nominal`, document.getElementById(nomPrefix + "Nom").value);
+  fd.append(`${nomKey}_tol_plus`, document.getElementById(nomPrefix + "Plus").value);
+  fd.append(`${nomKey}_tol_minus`, document.getElementById(nomPrefix + "Minus").value);
+
+  els.analyzeBtn.disabled = true;
+  els.analyzeBtn.textContent = "Analyzing…";
+  try {
+    const resp = await fetch("/api/analyze", {method: "POST", body: fd});
+    const data = await resp.json();
+    if (!resp.ok){ showErr(data.error || "Analysis failed."); return; }
+    if (data.calibration_warning) showWarn(data.calibration_warning);
+    renderResult(data);
+  } catch (err) {
+    showErr("Could not reach backend: " + err.message + " — is app.py running?");
+  } finally {
+    els.analyzeBtn.disabled = false;
+    els.analyzeBtn.textContent = "Analyze";
+  }
+};
+
+function renderResult(data){
+  els.resultStage.innerHTML = `<img src="${data.annotated_image}">`;
+
+  function fmt(entry){
+    if (!entry || !entry.detected) return {text: "not detected", cls: ""};
+    if (entry.diameter_mm !== undefined){
+      const tc = entry.tolerance_check;
+      return {text: `${entry.diameter_mm}mm ${tc.pass ? "PASS" : "FAIL"}`, cls: tc.pass ? "pass" : "fail"};
+    }
+    if (entry.w_mm !== undefined) return {text: `${entry.w_mm}×${entry.h_mm}mm`, cls: ""};
+    return {text: `${Math.round(entry.radius_px)}px (uncalibrated)`, cls: ""};
+  }
+
+  if (data.step === "boreB"){
+    const b = fmt(data.bore_B); els.r1bore.textContent = b.text; els.r1bore.className = "value " + b.cls;
+    const bo = fmt(data.boss); els.r1boss.textContent = bo.text; els.r1boss.className = "value " + bo.cls;
+  } else {
+    const a = fmt(data.bore_A); els.r2bore.textContent = a.text; els.r2bore.className = "value " + a.cls;
+  }
+}
+
+function showWarn(msg){ els.warnBox.textContent = msg; els.warnBox.style.display = "block"; }
+function showErr(msg){ els.errBox.textContent = msg; els.errBox.style.display = "block"; }
+function hideMsgs(){ els.warnBox.style.display = "none"; els.errBox.style.display = "none"; }
+
+setStep("boreB");
+setMode("upload");
+</script>
+</body>
+</html>

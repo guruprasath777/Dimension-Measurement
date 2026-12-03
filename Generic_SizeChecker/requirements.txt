@@ -1,0 +1,14 @@
+flask
+opencv-python
+numpy
+scipy
+
+# Ruler (OCR) calibration mode
+pytesseract
+# pytesseract is a wrapper -- it also requires the Tesseract OCR engine
+# itself to be installed on the system (not via pip), e.g.:
+#   Ubuntu/Debian: sudo apt-get install tesseract-ocr
+#   macOS:         brew install tesseract
+#   Windows:       https://github.com/UB-Mannheim/tesseract/wiki
+# Without it, detect_ruler_numbers() returns None and /calibrate_ruler
+# reports OCR as unavailable rather than crashing.
